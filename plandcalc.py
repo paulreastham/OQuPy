@@ -164,12 +164,14 @@ pttempotest=oqupy.pt_tempo_compute(bath=bath,
                              start_time=0,
                              end_time=50,
                              parameters=parameters,
-                             alpha_t=np.ones(num_steps))
+                             alpha_t=np.ones(num_steps),
+                             extra_dim=True)
 pttempotestswitch=oqupy.pt_tempo_compute(bath=bath,
                              start_time=0,
                              end_time=50,
                              parameters=parameters,
-                             alpha_t=alpha_tramp)
+                             alpha_t=alpha_tramp,
+                             extra_dim=True)
 
 dynamicspttest=oqupy.compute_dynamics(
     process_tensor=pttempotest,        
@@ -204,13 +206,15 @@ pttempotestheat=oqupy.pt_tempo_compute(bath=bathcf,
                              start_time=0,
                              end_time=tf,
                              parameters=parameters,
-                             alpha_t=np.ones(num_steps))
+                             alpha_t=np.ones(num_steps),
+                             extra_dim=True)
 
 pttempotestheatswitch=oqupy.pt_tempo_compute(bath=bathcf,
                              start_time=0,
                              end_time=tf,
                              parameters=parameters,
-                             alpha_t=alpha_tramp)
+                             alpha_t=alpha_tramp,
+                             extra_dim=True)
 
 heatdynamicspttest=oqupy.compute_dynamics(
     process_tensor=pttempotestheat,        
@@ -243,9 +247,7 @@ if runtempo:
                                 end_time=50,
                                 parameters=parameters,
                                 alpha_t=np.ones(num_steps))
-    
-    # %%
-    
+
     temporesramp=oqupy.tempo_compute(system=system,
                                 bath=bath,
                                 initial_state=rhoini,
@@ -254,7 +256,6 @@ if runtempo:
                                 alpha_t=alpha_tramp,
                                 parameters=parameters)
     
-    # %%
     t,sx=temporesnoramp.expectations(op.sigma('x'))
     t2,sx2=temporesramp.expectations(op.sigma('x'))
 
@@ -283,29 +284,32 @@ if runtempoheats:
                                 parameters=parameters,
                                 alpha_t=np.ones(num_steps))
 
-    # %%
-
     temporesheatramp=oqupy.tempo_compute(system=system,bath=bathcf,
                                 initial_state=rhoini,
                                 start_time=0,
                                 end_time=tf,
                                 parameters=parameters,
                                 alpha_t=alpha_tramp)
+else:
+    temporesheatnoramp=heatdynamicspttest
+    temporesheatramp=heatdynamicspttestswitch
 
-    # %%
 
-    heats=temporesheatnoramp.states.trace(axis1=1,axis2=2).imag/u
-    heatsramp=temporesheatramp.states.trace(axis1=1,axis2=2).imag/u
+heats=temporesheatnoramp.states.trace(axis1=1,axis2=2).imag/u
+heatsramp=temporesheatramp.states.trace(axis1=1,axis2=2).imag/u
 
-    fig,ax=plt.subplots(1)
-    polht=spi.quad(lambda x: correlations.spectral_density(x)*x/(4.0*(x+1.0)**2),0,30)[0] # heat transferred in polaron
-    ax.plot(temporesheatnoramp._times,heats,label='Instant switch')
-    ax.plot(temporesheatramp._times,heatsramp,label='Smooth switch')
-    ax.axhline(polht)
-    #ax.axhline(2*polht)
-    ax.set_ylim(0,0.05)
-    ax.legend()
-    plt.show()
+fig,ax=plt.subplots(1)
+polht=spi.quad(lambda x: correlations.spectral_density(x)*x/(4.0*(x+1.0)**2),0,30)[0] # heat transferred in polaron
+polht2=spi.quad(lambda x: correlations.spectral_density(x)*x/(2.0*(x+1.0)**2),0,30)[0]
+ax.plot(temporesheatnoramp._times,heats,label='Instant switch')
+ax.plot(temporesheatramp._times,heatsramp,label='Smooth switch')
+ax.axhline(polht)
+ax.axhline(polht2)
+#ax.axhline(2*polht)
+#ax.set_ylim(0,0.05)
+ax.legend()
+plt.show()
+
 
 
 
