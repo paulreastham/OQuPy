@@ -12,9 +12,9 @@ from scipy.optimize import minimize,Bounds
 
 
 import oqupy as oqupy
-from oqupy.iTEBD_TEMPO_useoqupybath import iTEBD_TEMPO_oqupy
-from oqupy.process_tensor import TTInvariantProcessTensor
-from oqupy.tti_tempo import TTITempo
+#from oqupy.iTEBD_TEMPO_useoqupybath import iTEBD_TEMPO_oqupy
+#from oqupy.process_tensor import TTInvariantProcessTensor
+#from oqupy.tti_tempo import TTITempo
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import colormaps 
@@ -24,11 +24,13 @@ from scipy import special
 import os
 import pickle
 
-plt.style.use('physrev') 
+#plt.style.use('physrev') 
 plt.rcParams['figure.dpi'] = "300"
 
 
-opt_file = open('./plot1/multiple_alpha_data', 'rb')    
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+opt_file = open(os.path.join(SCRIPT_DIR, 'multiple_alpha_data'), 'rb')    
 dict_run = pickle.load(opt_file)
 
 alpha_vec = [0.003, 0.03, 0.3]
@@ -39,8 +41,8 @@ color_list = ['b','g','r']
 for j in range(0,len(alpha_vec)):
 
     alpha = alpha_vec[j]
-    s_x_0 = np.array(dict_run['opt'][j])
-    res_vec = dict_run['constant'][j]
+    s_x_0 = np.array(dict_run['constant'][j])
+    res_vec = dict_run['opt'][j]
     t_max = 0.33/alpha
     num_steps = len(s_x_0)
     t = np.linspace(0,t_max,num = num_steps)
@@ -62,7 +64,7 @@ for j in range(0,len(alpha_vec)):
     plt.ylim([10**-4.0,10**0.0])
 
 
-plt.savefig("./longpaper_fig1.pdf",bbox_inches='tight')
+plt.savefig(os.path.join(SCRIPT_DIR, "longpaper_fig1.pdf"),bbox_inches='tight')
 
 
 plt.show()

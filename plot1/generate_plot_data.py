@@ -93,7 +93,7 @@ for j in range(0,np.size(alpha_vec)):
 
         name = 'alpha{}tmax{}'.format(alpha,round(t_max,3))
         name_replaced = name.replace('.','-')
-        name_path = os.path.dirname(__file__)+'/opt/'+name_replaced
+        name_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'opt', name_replaced)
 
         opt_file = open(name_path, 'rb')    
         dict_run = pickle.load(opt_file)
@@ -143,7 +143,7 @@ for j in range(0,np.size(alpha_vec)):
 
 name = 'multiple_alpha_data'
 name_replaced = name.replace('.','-')
-name_path = os.path.dirname(__file__)+name_replaced
+name_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name_replaced)
 
 dict_run = {'constant': unopt_vec,
             'opt': opt_vec}
