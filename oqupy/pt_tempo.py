@@ -47,7 +47,7 @@ from oqupy.bath import Bath
 from oqupy.config import PT_DEFAULT_TOLERANCE
 from oqupy.config import PT_TEMPO_BACKEND_CONFIG
 from oqupy.process_tensor import BaseProcessTensor
-from oqupy.process_tensor import SimpleProcessTensor
+from oqupy.process_tensor import SimpleProcessTensorFinite
 from oqupy.process_tensor import FileProcessTensor
 from oqupy.backends.pt_tempo_backend import PtTempoBackend
 from oqupy.tempo import TempoParameters
@@ -57,7 +57,7 @@ from oqupy.operators import left_right_super
 from oqupy.util import get_progress
 
 
-PT_CLASS = {"simple": SimpleProcessTensor}
+PT_CLASS = {"simple": SimpleProcessTensorFinite}
 
 
 
@@ -97,7 +97,8 @@ class PtTempo(BaseAPIClass):
             overwrite: Optional[bool] = False,
             backend_config: Optional[Dict] = None,
             name: Optional[Text] = None,
-            description: Optional[Text] = None) -> None:
+            description: Optional[Text] = None,
+            alpha_t : Optional[ndarray] = None) -> None:
         """Create a PtTempo object. """
         assert isinstance(bath, Bath), \
             "Argument 'bath' must be an instance of Bath."
@@ -128,6 +129,9 @@ class PtTempo(BaseAPIClass):
         self._unique = unique
 
         self._process_tensor = None
+
+        # modification for time-dependent coupling 
+        self._alpha_t = alpha_t
         if process_tensor_file or isinstance(process_tensor_file, Text):
             if isinstance(process_tensor_file, Text):
                 filename = process_tensor_file
@@ -165,7 +169,7 @@ class PtTempo(BaseAPIClass):
         else:
             transform_in = None
             transform_out = None
-        self._process_tensor = SimpleProcessTensor(
+        self._process_tensor = SimpleProcessTensorFinite(
             hilbert_space_dimension=self._dimension,
             dt=self._parameters.dt,
             transform_in=transform_in,
@@ -225,7 +229,8 @@ class PtTempo(BaseAPIClass):
                 dkmax=dkmax,
                 epsrel=self._parameters.epsrel,
                 config=self._backend_config,
-                degeneracy_maps=degeneracy_maps)
+                degeneracy_maps=degeneracy_maps,
+                alpha_t=self._alpha_t)
 
     def _influence(self, dk: int) -> ndarray:
         """Create the influence functional matrix for a time step distance
@@ -318,7 +323,8 @@ def pt_tempo_compute(
         backend_config: Optional[Dict] = None,
         progress_type: Optional[Text] = None,
         name: Optional[Text] = None,
-        description: Optional[Text] = None) -> BaseProcessTensor:
+        description: Optional[Text] = None,
+        alpha_t : Optional[ndarray] = None) -> BaseProcessTensor:
     """
     Shortcut for creating a process tensor by performing a PT-TEMPO
     computation.
@@ -370,6 +376,7 @@ def pt_tempo_compute(
                   overwrite,
                   backend_config,
                   name,
-                  description)
+                  description,
+                  alpha_t)
     ptt.compute(progress_type=progress_type)
     return ptt.get_process_tensor()
