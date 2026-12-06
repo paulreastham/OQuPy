@@ -1,15 +1,17 @@
 import sys
-sys.path.insert(0,'..')
 import os 
+
+# Paths relative to this script, so it runs from any directory.
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(SCRIPT_DIR))  # use this repo's oqupy
 import pickle 
 
 import oqupy
-from oqupy.tti_tempo import TTITempo
 import oqupy.operators as op
 import numpy as np
 import matplotlib.pyplot as plt
 
-plt.style.use('physrev') # Set full path to if physrev.mplstyle is not in the same in directory as the notebook
+plt.style.use(os.path.join(SCRIPT_DIR, '..', 'physrev.mplstyle'))
 plt.rcParams['figure.dpi'] = "300"
 
 import numpy as np
@@ -37,7 +39,7 @@ t_list_half = np.linspace(0,t_max,num_steps_half)
 
 name = 'alpha{}tmax{}'.format(alpha,t_max)
 name_replaced = name.replace('.','-')
-name_path = './plot6/'+name_replaced
+name_path = os.path.join(SCRIPT_DIR, name_replaced)
 
 opt_file = open(name_path, 'rb')    
 dict_run = pickle.load(opt_file)
@@ -54,7 +56,7 @@ correlations = oqupy.PowerLawSD(alpha=alpha,
                                 temperature=temperature)
 bath = oqupy.Bath((a+np.conjugate(a.T))/2.0, correlations)
 parameters=oqupy.TempoParameters(dt=dt,epsrel=1e-8,dkmax=5000)
-pt=TTITempo(bath,start_time=0.0,parameters=parameters)
+pt=oqupy.TTITempo(bath,start_time=0.0,parameters=parameters)
 
 process_tensor_tebd = pt.get_process_tensor()
 
@@ -81,7 +83,8 @@ grad_res_0 = oqupy.state_gradient(
     target_derivative=target_derivative,
     process_tensors=[process_tensor_tebd],
     num_steps=num_steps,
-    parameters=h_x_0)
+    parameters=h_x_0,
+    only_dynamics=True)
 
 dynamics_0 = grad_res_0['dynamics']
 
@@ -98,7 +101,8 @@ grad_res_opt = oqupy.state_gradient(
     target_derivative=target_derivative,
     process_tensors=[process_tensor_tebd],
     num_steps=num_steps,
-    parameters=h_x_opt)
+    parameters=h_x_opt,
+    only_dynamics=True)
 
 dynamics_opt = grad_res_opt['dynamics']
 
@@ -176,5 +180,5 @@ axs[1].text(0.9, 0.95, '(b)', transform=axs[1].transAxes,
 axs[1].legend( prop={'size': 6})
 plt.tight_layout(h_pad = 0.0, w_pad = 0.0)
 
-plt.savefig("longpaper_fig6.pdf",bbox_inches='tight')
+plt.savefig(os.path.join(SCRIPT_DIR, "longpaper_fig6.pdf"),bbox_inches='tight')
 plt.show()

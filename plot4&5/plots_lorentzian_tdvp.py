@@ -1,6 +1,9 @@
 import sys
-sys.path.insert(0,'..')
 import os 
+
+# Paths relative to this script, so it runs from any directory.
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(SCRIPT_DIR))  # use this repo's oqupy
 import pickle 
 import dill
 
@@ -10,7 +13,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.transforms import ScaledTranslation
 
-plt.style.use(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'physrev.mplstyle'))
+plt.style.use(os.path.join(SCRIPT_DIR, '..', 'physrev.mplstyle'))
 plt.rcParams['figure.dpi'] = "300"
 
 import numpy as np
@@ -94,7 +97,7 @@ def tdvp_sol(wq_vec):
 
 name = 'alpha0-013tmax11-0wc5-0sigma0-5test'
 name_replaced = name.replace('.','-')
-name_path = os.path.dirname(__file__)+'/opt/'+name_replaced  
+name_path = os.path.join(SCRIPT_DIR, 'opt', name_replaced)  
 
 
 opt_file = open(name_path, 'rb')    
@@ -174,7 +177,7 @@ for ax, label in zip(axs,['(a)','(b)','(c)']):
         ax.transAxes + ScaledTranslation(-20/72, +7/72, fig.dpi_scale_trans)),
     fontsize='small', va='bottom', fontfamily='serif')
 
-plt.savefig("longpaper_fig4_lorentzian.pdf",bbox_inches='tight')
+plt.savefig(os.path.join(SCRIPT_DIR, "longpaper_fig4_lorentzian.pdf"),bbox_inches='tight')
 # plt.tight_layout(h_pad = 0.0)
 plt.show()
 
@@ -198,7 +201,7 @@ plt.ylim([-1,1])
 plt.xlabel(r'$(\omega_k+\omega_q^0)/2\pi \,(\mathrm{GHz})$')
 plt.ylabel(r'$\mathrm{arg} (q_k(t_f))/\pi $')
 plt.tight_layout()
-plt.savefig("longpaper_fig5_lorentzian.pdf",bbox_inches='tight')
+plt.savefig(os.path.join(SCRIPT_DIR, "longpaper_fig5_lorentzian.pdf"),bbox_inches='tight')
 plt.show()
 
 

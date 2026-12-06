@@ -1,6 +1,9 @@
 import sys
-sys.path.insert(0,'..')
 import os 
+
+# Paths relative to this script, so it runs from any directory.
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(SCRIPT_DIR))  # use this repo's oqupy
 import pickle 
 import dill
 
@@ -10,7 +13,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.transforms import ScaledTranslation
 
-plt.style.use('physrev') 
+plt.style.use(os.path.join(SCRIPT_DIR, '..', 'physrev.mplstyle'))
 plt.rcParams['figure.dpi'] = "300"
 
 import numpy as np
@@ -91,7 +94,7 @@ def tdvp_sol(wq_vec):
 
 name = 'alpha{}tmax{}wc{}wq0{}exponential'.format(alpha,round(t_max,3),round(omega_cutoff/2/np.pi,2),round(wq0/2/np.pi,2))
 name_replaced = name.replace('.','-')
-name_path = os.path.dirname(__file__)+'/opt/'+name_replaced  
+name_path = os.path.join(SCRIPT_DIR, 'opt', name_replaced)  
 
 
 opt_file = open(name_path, 'rb')    
