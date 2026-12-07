@@ -77,7 +77,7 @@ PT_TEBD_DEFAULT_EPSREL = 1.0e-5
 # -- TTI_TEMPO ---------------------------------------------------------------
 
 # Default TTI-TEMPO backend configuration
-TTI_TEMPO_BACKEND_CONFIG = {"itol": 1e-13}
+TTI_TEMPO_BACKEND_CONFIG = {"itol": 1e-13, "projector_tol": 1e-12}
 
 
 # -- BATH --------------------------------------------------------------------

@@ -17,6 +17,10 @@ operator algorithm (TTI-TEMPO). This module is based on [Link2024].
 V. Link, H. Tu, and W. T. Strunz, *Open Quantum System Dynamics from Infinite
 Tensor Network Contraction*, `Phys. Rev. Lett. 132, 200403
 <https://doi.org/10.1103/PhysRevLett.132.200403>`__ (2024).
+
+**[Link2026]**
+V. Link, *The TEMPO network can be made independent of the system size*,
+`arXiv:2610.37012 <https://arxiv.org/abs/2610.37012>`__ (2026).
 """
 
 from typing import Dict, Optional, Text, Union
@@ -54,6 +58,12 @@ class TTITempo(BaseAPIClass):
         An optional name for the tempo object.
     description: str (default = None)
         An optional description of the tempo object.
+    dimension_reduction: bool (default = False)
+        If ``True``, project every leg of the TEMPO network onto the span of
+        the monomials of degree at most two in the coupling operator
+        eigenvalues, as described in [Link2026]. The network legs then have
+        dimension at most 6, independent of the system dimension. This
+        introduces an error of the same order as the Trotter error.
     """
     def __init__(
             self,
@@ -64,7 +74,8 @@ class TTITempo(BaseAPIClass):
             overwrite: Optional[bool] = False,
             backend_config: Optional[Dict] = None,
             name: Optional[Text] = None,
-            description: Optional[Text] = None) -> None:
+            description: Optional[Text] = None,
+            dimension_reduction: Optional[bool] = False) -> None:
         """Create a TTITempo object. """
         assert isinstance(bath, Bath), \
             "Argument 'bath' must be an instance of Bath."
@@ -101,6 +112,15 @@ class TTITempo(BaseAPIClass):
 
         self._coupling_comm = np.pad(self._bath._coupling_comm, [(0, 1)])
         self._coupling_acomm = np.pad(self._bath._coupling_acomm, [(0, 1)])
+
+        self._dimension_reduction = bool(dimension_reduction)
+        if self._dimension_reduction:
+            self._projector = monomial_projector(
+                self._coupling_comm,
+                self._coupling_acomm,
+                tol=self._backend_config["projector_tol"])
+        else:
+            self._projector = None
 
         self._backend_instance = None
         self._init_tti_tempo_backend()
@@ -160,7 +180,8 @@ class TTITempo(BaseAPIClass):
                 dkmax=self._parameters.dkmax,
                 epsrel=self._parameters.epsrel,
                 rank=self._parameters.rank,
-                config=self._backend_config)
+                config=self._backend_config,
+                projector=self._projector)
 
     def _influence(self, dk):
         return influence_matrix(
@@ -221,6 +242,41 @@ class TTITempo(BaseAPIClass):
         return self._process_tensor
 
 
+def monomial_projector(
+        coupling_comm: np.ndarray,
+        coupling_acomm: np.ndarray,
+        tol: float = 1e-12) -> np.ndarray:
+    """
+    Isometry onto the span of the monomials of degree at most two in the
+    commutator and anti-commutator eigenvalues of the coupling operator, see
+    Eqs. (2)-(5) of [Link2026].
+
+    Parameters
+    ----------
+    coupling_comm: ndarray
+        Commutator eigenvalues for each network leg value (including padding).
+    coupling_acomm: ndarray
+        Anti-commutator eigenvalues for each network leg value.
+    tol: float
+        Relative singular value cutoff used to determine the rank.
+
+    Returns
+    -------
+    projector: ndarray
+        Real matrix of shape ``(len(coupling_comm), r)`` with orthonormal
+        columns, where ``r <= 6``.
+    """
+    s_m = np.asarray(coupling_comm).real
+    s_p = np.asarray(coupling_acomm).real
+    monomials = np.stack([np.ones_like(s_m), s_m, s_p,
+                          s_m**2, s_m*s_p, s_p**2], axis=1)
+    norms = np.linalg.norm(monomials, axis=0)
+    monomials = monomials[:, norms > 0] / norms[norms > 0]
+    u, s_vals, _ = np.linalg.svd(monomials, full_matrices=False)
+    rank = int(np.sum(s_vals > tol * s_vals[0]))
+    return u[:, :rank]
+
+
 def tti_tempo_compute(
         bath: Bath,
         start_time: float,
@@ -230,7 +286,8 @@ def tti_tempo_compute(
         overwrite: Optional[bool] = False,
         backend_config: Optional[Dict] = None,
         name: Optional[Text] = None,
-        description: Optional[Text] = None) -> BaseProcessTensor:
+        description: Optional[Text] = None,
+        dimension_reduction: Optional[bool] = False) -> BaseProcessTensor:
     """
     Shortcut for creating a process tensor by performing a TTI-TEMPO
     computation.
@@ -251,6 +308,12 @@ def tti_tempo_compute(
         An optional name for the tempo object.
     description: str (default = None)
         An optional description of the tempo object.
+    dimension_reduction: bool (default = False)
+        If ``True``, project every leg of the TEMPO network onto the span of
+        the monomials of degree at most two in the coupling operator
+        eigenvalues, as described in [Link2026]. The network legs then have
+        dimension at most 6, independent of the system dimension. This
+        introduces an error of the same order as the Trotter error.
     """
     ptt = TTITempo(bath,
                   start_time,
@@ -259,6 +322,7 @@ def tti_tempo_compute(
                   overwrite,
                   backend_config,
                   name,
-                  description)
+                  description,
+                  dimension_reduction)
     ptt.compute(progress_type=progress_type)
     return ptt.get_process_tensor()
