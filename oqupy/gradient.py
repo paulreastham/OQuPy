@@ -21,8 +21,9 @@ from numpy import ndarray
 import tensornetwork as tn
 
 from oqupy.system_dynamics import _compute_dynamics_input_parse, \
-    _apply_system_superoperator, _apply_derivative_pt_mpos, _get_pt_mpos, \
-    _get_pt_mpos_backprop, _get_caps, _apply_caps, _apply_pt_mpos
+    _apply_system_superoperator, _get_pt_mpos, \
+    _get_pt_mpos_backprop, _get_caps, _apply_caps, _apply_pt_mpos, \
+    _compute_derivative_tensor
 from oqupy.control import Control
 from oqupy.dynamics import Dynamics
 from oqupy.process_tensor import BaseProcessTensor
@@ -323,7 +324,7 @@ def compute_gradient_and_dynamics(
         # -- propagate one time step --
         first_half_prop, second_half_prop = propagators(step)
 
-        pt_mpos = _get_pt_mpos(process_tensors, step)
+        pt_mpos = _get_pt_mpos(process_tensors, step, compact=True)
         mpo_list.append(pt_mpos)
 
         current_node, current_edges = _apply_system_superoperator(
@@ -392,14 +393,8 @@ def compute_gradient_and_dynamics(
     pt_mpos = mpo_list[num_steps-1]
     backprop_tensor = tn.replicate_nodes([current_node])[0]
 
-    fwd_edges = forwardprop_tensor[:]
-    deriv_forwardprop_tensor, fwd_edges = _apply_derivative_pt_mpos(
-        forwardprop_tensor,fwd_edges,pt_mpos)
-
-    for i, _ in enumerate(pt_mpos):
-        fwd_edges[i] ^ backprop_tensor[i]
-
-    deriv = deriv_forwardprop_tensor @ backprop_tensor
+    deriv = _compute_derivative_tensor(forwardprop_tensor, backprop_tensor,
+                                       pt_mpos)
 
     combined_deriv_list.append(tn.replicate_nodes([deriv])[0])
 
@@ -435,14 +430,8 @@ def compute_gradient_and_dynamics(
 
         pt_mpos = mpo_list[step-1]
 
-        fwd_edges = forwardprop_tensor[:]
-        deriv_forwardprop_tensor,fwd_edges = _apply_derivative_pt_mpos(
-            forwardprop_tensor,fwd_edges,pt_mpos)
-
-        for i, _ in enumerate(pt_mpos):
-            fwd_edges[i] ^ backprop_tensor[i]
-
-        deriv = deriv_forwardprop_tensor @ backprop_tensor
+        deriv = _compute_derivative_tensor(forwardprop_tensor,
+                                           backprop_tensor, pt_mpos)
 
         combined_deriv_list.append(deriv.get_tensor())
         # ordering of axis:

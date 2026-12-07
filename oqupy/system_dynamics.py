@@ -634,8 +634,19 @@ def _get_pt_mpos_backprop(mpo_list:ndarray, step: int):
     for pt_mpo in pt_mpos:
         # now swap axes so propagating upwards on the PT diagram propagates
         # *backwards* in time
-        pt_mpo = np.swapaxes(pt_mpo, 0, 1) # internal bond legs
-        pt_mpo = np.swapaxes(pt_mpo, 2, 3) # system propagator legs
+        if isinstance(pt_mpo, DiagonalMPOTensor):
+            # swapping the system legs of
+            # M[p,q,i,o] = sum_a T_in[i,a] D[p,q,a] T_out[a,o]
+            # exchanges and transposes the transforms
+            pt_mpo = DiagonalMPOTensor(
+                np.swapaxes(pt_mpo.tensor, 0, 1),
+                None if pt_mpo.transform_out is None \
+                    else pt_mpo.transform_out.T,
+                None if pt_mpo.transform_in is None \
+                    else pt_mpo.transform_in.T)
+        else:
+            pt_mpo = np.swapaxes(pt_mpo, 0, 1) # internal bond legs
+            pt_mpo = np.swapaxes(pt_mpo, 2, 3) # system propagator legs
         pt_mpos_rev.append(pt_mpo)
     return pt_mpos_rev
 
@@ -733,6 +744,50 @@ def _apply_diagonal_pt_mpo(current_node, current_edges, i, pt_mpo):
         current_node, current_edges,
         None if pt_mpo.transform_out is None else pt_mpo.transform_out.T)
     return current_node, current_edges
+
+
+def _dense_mpo(pt_mpo):
+    """Return the dense rank-4 form of a (possibly compact) MPO tensor. """
+    if not isinstance(pt_mpo, DiagonalMPOTensor):
+        return pt_mpo
+    hs_dim_sq = pt_mpo.tensor.shape[2]
+    t_in = np.identity(hs_dim_sq) if pt_mpo.transform_in is None \
+        else pt_mpo.transform_in
+    t_out = np.identity(hs_dim_sq) if pt_mpo.transform_out is None \
+        else pt_mpo.transform_out
+    return np.einsum('ia,pqa,ao->pqio', t_in, pt_mpo.tensor, t_out)
+
+
+def _compute_derivative_tensor(forwardprop_tensor, backprop_tensor, pt_mpos):
+    """
+    Contract the forward propagated state, the MPOs of one time step with
+    open system legs, and the backpropagated target into the derivative
+    tensor with axes [prop edge, pre mpo edge, post mpo edge, backprop edge]
+    (see `_apply_derivative_pt_mpos`).
+    """
+    if len(pt_mpos) == 1 and isinstance(pt_mpos[0], DiagonalMPOTensor):
+        # single diagonal MPO: avoid forming the dense rank-4 tensor
+        pt_mpo = pt_mpos[0]
+        deriv = np.einsum('px,pqa,qy->xay', forwardprop_tensor.get_tensor(),
+                          pt_mpo.tensor, backprop_tensor.get_tensor(),
+                          optimize=True)
+        if pt_mpo.transform_in is None:
+            t_in = np.identity(deriv.shape[1])
+        else:
+            t_in = pt_mpo.transform_in
+        if pt_mpo.transform_out is None:
+            t_out = np.identity(deriv.shape[1])
+        else:
+            t_out = pt_mpo.transform_out
+        return tn.Node(np.einsum('xay,ia,ao->xioy', deriv, t_in, t_out,
+                                 optimize=True))
+    pt_mpos = [_dense_mpo(pt_mpo) for pt_mpo in pt_mpos]
+    fwd_edges = forwardprop_tensor[:]
+    deriv_forwardprop_tensor, fwd_edges = _apply_derivative_pt_mpos(
+        forwardprop_tensor, fwd_edges, pt_mpos)
+    for i, _ in enumerate(pt_mpos):
+        fwd_edges[i] ^ backprop_tensor[i]
+    return deriv_forwardprop_tensor @ backprop_tensor
 
 
 def _apply_derivative_pt_mpos(current_node,current_edges,pt_mpos):

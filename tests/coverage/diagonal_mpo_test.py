@@ -10,13 +10,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """
-Tests for the compact (diagonal) MPO tensor path in compute_dynamics.
+Tests for the compact (diagonal) MPO tensor path in compute_dynamics and
+state_gradient.
 """
 
 import numpy as np
+import pytest
 
 import oqupy
-from oqupy import system_dynamics
+from oqupy import gradient, system_dynamics
+from oqupy.gradient import state_gradient
 from oqupy.process_tensor import DiagonalMPOTensor
 
 
@@ -69,3 +72,50 @@ def test_compact_dynamics_matches_dense(monkeypatch):
                         lambda p, s, compact=False: original(p, s))
     dense_states = run()
     np.testing.assert_allclose(compact_states, dense_states, atol=1e-10)
+
+
+def test_compact_backprop_swap_matches_dense():
+    rng = np.random.default_rng(2)
+    pt = _random_process_tensor(rng)
+    compact = pt.get_mpo_tensor_compact(2)
+    dense = pt.get_mpo_tensor(2)
+    swapped = system_dynamics._get_pt_mpos_backprop([[compact]], 0)[0]
+    swapped_dense = system_dynamics._get_pt_mpos_backprop([[dense]], 0)[0]
+    assert isinstance(swapped, DiagonalMPOTensor)
+    np.testing.assert_allclose(system_dynamics._dense_mpo(swapped),
+                               swapped_dense, atol=1e-12)
+
+
+@pytest.mark.parametrize("num_envs", [1, 2])
+def test_compact_state_gradient_matches_dense(monkeypatch, num_envs):
+    rng = np.random.default_rng(3)
+    pts = [_random_process_tensor(rng) for _ in range(num_envs)]
+    num_steps = len(pts[0])
+    system = oqupy.ParameterizedSystem(
+        hamiltonian=lambda hx: 0.5*hx*oqupy.operators.sigma("x"))
+    parameters = np.ones((2*num_steps, 1))
+
+    def run():
+        return state_gradient(
+            system=system,
+            initial_state=oqupy.operators.spin_dm("x-"),
+            target_derivative=oqupy.operators.spin_dm("x+").T,
+            process_tensors=pts,
+            parameters=parameters,
+            progress_type='silent')
+
+    compact = run()
+    original = system_dynamics._get_pt_mpos
+    monkeypatch.setattr(gradient, "_get_pt_mpos",
+                        lambda p, s, compact=False: original(p, s))
+    dense = run()
+    # random process tensors give large entries with strong cancellations,
+    # so compare relative to the overall scale
+    scale = np.abs(dense['gradient']).max()
+    np.testing.assert_allclose(compact['gradient'], dense['gradient'],
+                               rtol=0, atol=1e-12*scale)
+    for g_compact, g_dense in zip(compact['gradprop'], dense['gradprop']):
+        g_compact = getattr(g_compact, 'tensor', g_compact)
+        g_dense = getattr(g_dense, 'tensor', g_dense)
+        np.testing.assert_allclose(g_compact, g_dense, rtol=0,
+                                   atol=1e-12*np.abs(g_dense).max())
