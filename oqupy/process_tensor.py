@@ -38,6 +38,40 @@ from oqupy.version import __version__
 NoneType = type(None)
 
 
+class DiagonalMPOTensor:
+    """
+    Compact form of a process tensor MPO tensor that is diagonal in the
+    system legs, as returned by
+    :meth:`BaseProcessTensor.get_mpo_tensor_compact`.
+
+    The full (transformed) MPO tensor is
+    ``M[p, q, i, o] = sum_a transform_in[i, a] tensor[p, q, a]
+    transform_out[a, o]``, where a missing transform means the identity.
+    Storing it this way avoids allocating an array of size
+    ``bond**2 * hs_dim**4``.
+
+    Parameters
+    ----------
+    tensor: ndarray
+        Rank-3 tensor with axes [past bond, future bond, system].
+    transform_in: ndarray (default = None)
+        Transformation applied on the input (from system) leg.
+    transform_out: ndarray (default = None)
+        Transformation applied on the output (to system) leg.
+    """
+    def __init__(
+            self,
+            tensor: ndarray,
+            transform_in: Optional[ndarray] = None,
+            transform_out: Optional[ndarray] = None) -> None:
+        """Create a DiagonalMPOTensor. """
+        assert len(tensor.shape) == 3, \
+            "DiagonalMPOTensor requires a rank-3 tensor."
+        self.tensor = tensor
+        self.transform_in = transform_in
+        self.transform_out = transform_out
+
+
 class BaseProcessTensor(BaseAPIClass, ABC):
     """
     Abstract base class for process tensors in matrix product operator form
@@ -186,6 +220,18 @@ class BaseProcessTensor(BaseAPIClass, ABC):
         `.transform_out`) when `transformed` is true.
         """
         pass
+
+    def get_mpo_tensor_compact(
+            self,
+            step: int) -> Union[ndarray, DiagonalMPOTensor]:
+        """
+        Get the MPO tensor for time step `step` in its most compact form.
+
+        Returns a :class:`DiagonalMPOTensor` if the tensor is stored as
+        diagonal in the system legs, and the (transformed) rank-4 tensor of
+        :meth:`get_mpo_tensor` otherwise.
+        """
+        return self.get_mpo_tensor(step)
 
     @abstractmethod
     def get_cap_tensor(self, step: int) -> ndarray:
@@ -379,6 +425,25 @@ class SimpleProcessTensor(BaseProcessTensor):
         if self._transform_out is not None:
             tensor = np.dot(tensor, self._transform_out)
         return tensor
+
+    def get_mpo_tensor_compact(
+            self,
+            step: int) -> Union[ndarray, DiagonalMPOTensor]:
+        """
+        Get the MPO tensor for time step `step` in its most compact form.
+
+        Returns a :class:`DiagonalMPOTensor` if the tensor is stored as
+        diagonal in the system legs, and the (transformed) rank-4 tensor of
+        :meth:`get_mpo_tensor` otherwise.
+        """
+        eff_step = self.effective_step(step)
+        if 0 <= eff_step < len(self._mpo_tensors):
+            tensor = self._mpo_tensors[eff_step]
+            if tensor is not None and len(tensor.shape) == 3:
+                return DiagonalMPOTensor(tensor,
+                                         self._transform_in,
+                                         self._transform_out)
+        return self.get_mpo_tensor(step)
 
     def get_cap_tensor(self, step: int) -> ndarray:
         """
@@ -806,6 +871,25 @@ class FileProcessTensor(BaseProcessTensor):
             if self._transform_out is not None:
                 tensor = np.dot(tensor, self._transform_out)
         return tensor
+
+    def get_mpo_tensor_compact(
+            self,
+            step: int) -> Union[ndarray, DiagonalMPOTensor]:
+        """
+        Get the MPO tensor for time step `step` in its most compact form.
+
+        Returns a :class:`DiagonalMPOTensor` if the tensor is stored as
+        diagonal in the system legs, and the (transformed) rank-4 tensor of
+        :meth:`get_mpo_tensor` otherwise.
+        """
+        tensor = _get_data_and_shape(step,
+                                     data=self._mpo_tensors_data,
+                                     shape=self._mpo_tensors_shape)
+        if len(tensor.shape) == 3:
+            return DiagonalMPOTensor(tensor,
+                                     self._transform_in,
+                                     self._transform_out)
+        return self.get_mpo_tensor(step)
 
     def get_cap_tensor(self, step: int) -> ndarray:
         """

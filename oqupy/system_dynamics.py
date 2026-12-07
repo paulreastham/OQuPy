@@ -25,7 +25,7 @@ from oqupy.system import TimeDependentSystemWithField
 from oqupy.config import NpDtype, LIOUVILLIAN_EPSREL, LIOUVILLIAN_SUBDIV_LIMIT
 from oqupy.control import Control
 from oqupy.dynamics import Dynamics, MeanFieldDynamics
-from oqupy.process_tensor import BaseProcessTensor
+from oqupy.process_tensor import BaseProcessTensor, DiagonalMPOTensor
 from oqupy.system import BaseSystem, System, TimeDependentSystem
 from oqupy.system import ParameterizedSystem
 from oqupy.system import MeanFieldSystem
@@ -156,7 +156,7 @@ def compute_dynamics(
 
         # -- propagate one time step --
         first_half_prop, second_half_prop = propagators(step)
-        pt_mpos = _get_pt_mpos(process_tensors, step)
+        pt_mpos = _get_pt_mpos(process_tensors, step, compact=True)
 
         current_node, current_edges = _apply_system_superoperator(
             current_node, current_edges, first_half_prop)
@@ -417,7 +417,8 @@ def compute_dynamics_with_field(
                                                             field))
                                 for propagators in propagators_list]
 
-        pt_mpos_list = [_get_pt_mpos(process_tensors, step) for process_tensors
+        pt_mpos_list = [_get_pt_mpos(process_tensors, step, compact=True)
+                        for process_tensors
                         in parsed_parameters_dict["process_tensors"]]
 
 
@@ -579,11 +580,19 @@ def _get_caps(process_tensors: List[BaseProcessTensor], step: int):
     return caps
 
 
-def _get_pt_mpos(process_tensors: List[BaseProcessTensor], step: int):
-    """ToDo """
+def _get_pt_mpos(process_tensors: List[BaseProcessTensor], step: int,
+                 compact: Optional[bool] = False):
+    """
+    Get the MPO tensors of all process tensors at time step `step`. If
+    `compact` is true, MPO tensors that are diagonal in the system legs are
+    returned as :class:`DiagonalMPOTensor` (see `_apply_pt_mpos`).
+    """
     pt_mpos = []
     for i in range(len(process_tensors)):
-        pt_mpo = process_tensors[i].get_mpo_tensor(step)
+        if compact:
+            pt_mpo = process_tensors[i].get_mpo_tensor_compact(step)
+        else:
+            pt_mpo = process_tensors[i].get_mpo_tensor(step)
         pt_mpos.append(pt_mpo)
     return pt_mpos
 
@@ -692,6 +701,10 @@ def _apply_pt_mpos(current_node, current_edges, pt_mpos):
     for i, pt_mpo in enumerate(pt_mpos):
         if pt_mpo is None:
             continue
+        if isinstance(pt_mpo, DiagonalMPOTensor):
+            current_node, current_edges = _apply_diagonal_pt_mpo(
+                current_node, current_edges, i, pt_mpo)
+            continue
         pt_mpo_node = tn.Node(pt_mpo)
         new_bond_edge = pt_mpo_node[1]
         new_sys_edge = pt_mpo_node[3]
@@ -701,6 +714,26 @@ def _apply_pt_mpos(current_node, current_edges, pt_mpos):
         current_edges[i] = new_bond_edge
         current_edges[-1] = new_sys_edge
     return current_node, current_edges
+
+def _apply_diagonal_pt_mpo(current_node, current_edges, i, pt_mpo):
+    """
+    Apply a process tensor MPO tensor that is diagonal in the system legs to
+    bond edge `i` and the system edge, without forming the dense rank-4
+    tensor: state' = ((state . transform_in) * tensor) . transform_out.
+    """
+    current_node, current_edges = _apply_system_superoperator(
+        current_node, current_edges,
+        None if pt_mpo.transform_in is None else pt_mpo.transform_in.T)
+    current_node.reorder_edges(current_edges)
+    state = np.moveaxis(current_node.get_tensor(), i, 0)
+    state = np.einsum('p...a,pqa->q...a', state, pt_mpo.tensor)
+    current_node = tn.Node(np.moveaxis(state, 0, i))
+    current_edges = current_node[:]
+    current_node, current_edges = _apply_system_superoperator(
+        current_node, current_edges,
+        None if pt_mpo.transform_out is None else pt_mpo.transform_out.T)
+    return current_node, current_edges
+
 
 def _apply_derivative_pt_mpos(current_node,current_edges,pt_mpos):
     r"""
